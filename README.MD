@@ -24,7 +24,7 @@ Created an Ubuntu EC2 instance on AWS with the instance type `t3.medium`.
 | Port | Protocol | Source | Purpose |
 |---|---|---|---|
 | `22` | SSH | My IP | Connect to the instance through a terminal |
-| `30080` | Custom TCP | My IP | Access the DVWA application in a browser |
+| `8000` | Custom TCP | My IP | Access the DVWA application in a browser |
 
 ### Install Required Tools on EC2
 ``` bash
@@ -42,7 +42,7 @@ chmod +x ./kind && sudo mv ./kind /usr/local/bin/kind
 
 ### Why Port Mapping Is Needed
 
-kind runs Kubernetes nodes inside Docker containers on the EC2 instance. The configuration below maps port `30080` on the EC2 host to port `30080` in the kind control-plane container.
+kind runs Kubernetes nodes inside Docker containers on the EC2 instance. The configuration below maps port `8000` on the EC2 host to port `31657` in the kind control-plane container.
 
 ### Create the Cluster Configuration
 
@@ -53,11 +53,11 @@ apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
 - role: control-plane
   extraPortMappings:
-  - containerPort: 30080
+  - containerPort: 31657
     hostPort: 8000
     protocol: TCP
 EOF
-````
+```
 
 ### Create the Cluster and Check Its Status
 ```bash
@@ -67,7 +67,7 @@ kubectl get nodes
 
 **Result:** The single-node kind cluster started successfully, and the node reached the `Ready` state.
 
-![Screenshot 01: kind cluster ready](screenshots/01-kind-cluster-ready.png)
+![Screenshot 01: kind cluster ready](Task-2/images/kind-cluster.png)
 
 _The screenshot shows the `kind create cluster` command and `kubectl get nodes` output with the node in the `Ready` state._
 
@@ -82,11 +82,13 @@ git clone https://github.com/cytopia/docker-dvwa.git
 cd docker-dvwa/k8s/
 kubectl apply -f .
 ```
-**Result:** The DVWA web pod and MariaDB database pod reached the `Running` state, and the PVC reached the `Bound` state.
+**Result:** The DVWA web pod and MariaDB database pod reached the `Running` state.
 
-![Screenshot 02: DVWA pods, service, and PVC](screenshots/02-cytopia-dvwa-pods-pvc.png)
+![Screenshot 02: DVWA pods](Task-2/images/dvwa-get-pods.png)
 
-_The screenshot shows the output of `kubectl get pods,svc,pvc`, with both pods running and NodePort `30080` active._
+![DVWA Services](Task-2/images/dvwa-get-svc.png)
+
+_The screenshots show the running application and database pods and the DVWA services. The application is exposed by NodePort `31657`, mapped to host port `8000`._
 
 
 ## Step 4: Initial App Setup in the Browser
@@ -95,7 +97,7 @@ _The screenshot shows the output of `kubectl get pods,svc,pvc`, with both pods r
 
 Visit the following address in a browser, replacing `<EC2-PUBLIC-IP>` with the EC2 instance’s public IP address:
 
-    http://<EC2-PUBLIC-IP>:30080
+    http://<EC2-PUBLIC-IP>:8000
 
 ### Log In and Reset the Database
 
@@ -104,11 +106,19 @@ Log in with the default credentials:
 - **Username:** `admin`
 - **Password:** `password`
 
+![DVWA Login Page](Task-2/images/dvwa-login-page.png)
+
+_The DVWA login page is ready for the default credentials shown above._
+
 Select **Create / Reset Database**, then log in again.
 
 ### Set the DVWA Security Level
 
 Open **DVWA Security** from the left-hand menu, select **Low**, and click **Submit** so the three vulnerabilities can be tested in the lab.
+
+![DVWA Security Level](Task-2/images/dvwa-security-low.png)
+
+_The DVWA security level is set to Low to enable the three vulnerability demonstrations._
 
 
 ## Step 5: Demonstrate Three Attack Surfaces
@@ -126,7 +136,7 @@ Open **DVWA Security** from the left-hand menu, select **Low**, and click **Subm
 
 * **What Happened:** After pinging localhost, the container ran `id` (showing `uid=33(www-data)`) and dumped the entire `/etc/passwd` file of the container on screen[cite: 3, 4].
 
-![Attack 1 Command Injection](screenshots/03-attack1-cmd-injection.png)
+![Attack 1 Command Injection](Task-2/images/attack1-cmd-injection.png)
 
 ---
 
@@ -144,9 +154,10 @@ Open **DVWA Security** from the left-hand menu, select **Low**, and click **Subm
 
 * **What Happened:** The single quote closed the query early, and `OR '1'='1` made the condition `TRUE` for every row—dumping all 5 users (`admin`, `Gordon Brown`, `Hack Me`, `Pablo Picasso`, `Bob Smith`) from the database[cite: 3, 4].
 
-![Attack 2 SQL Injection](screenshots/04-attack2-sql-injection.png)
+![Attack 2 SQL Injection](Task-2/images/attack2-sql-injection.png)
 
 ---
+
 
 ### Attack 3: Reflected Cross-Site Scripting (XSS)
 
@@ -161,7 +172,7 @@ Open **DVWA Security** from the left-hand menu, select **Low**, and click **Subm
 
 * **What Happened:** The browser executed the script and popped up an alert box exposing the user's active session cookie (`PHPSESSID`), which an attacker can steal to hijack the login session[cite: 3, 4].
 
-![Attack 3 Reflected XSS](screenshots/05-attack3-reflected-xss.png)
+![Attack 3 Reflected XSS](Task-2/images/attack3-reflected-xss.png)
 
 ---
 ## Step 6: How AccuKnox (KubeArmor) Stops This
